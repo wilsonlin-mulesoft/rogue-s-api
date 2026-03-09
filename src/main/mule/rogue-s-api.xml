@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mule xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd ">
     <http:listener-config name="rogue-s-api-httpListenerConfig">
-        <http:listener-connection host="0.0.0.0" port="8081" />
+        <http:listener-connection host="0.0.0.0" port="8083" />
     </http:listener-config>
     <apikit:config name="rogue-s-api-config" api="resource::ded336b1-60a8-42ac-b408-68432f0d03db:rogue-s-api:1.0.1:raml:zip:rogue-s-api.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" />
     <flow name="rogue-s-api-main">
@@ -139,13 +139,37 @@ output application/json
         </ee:transform>
     </flow>
     <flow name="post:\insert-raw:application\json:rogue-s-api-config">
-        <ee:transform doc:name="Transform Message">
+        <!-- ANTI-PATTERN: SQL injection vulnerability - builds SQL from raw input without parameterization -->
+        <!-- Expects cust_id, cust_name, cust_email but receives mismatched fields from P-API -->
+        <ee:transform doc:name="Build SQL from payload (INSECURE)">
             <ee:message>
                 <ee:set-payload><![CDATA[%dw 2.0
 output application/json
 ---
 {
-  success: true
+  success: true,
+  executedQuery: "INSERT INTO customers (cust_id, cust_name, cust_email) VALUES (" ++ 
+    (payload.cust_id as String default payload.customerId as String default payload.id as String default "NULL") ++ ", '" ++ 
+    (payload.cust_name default payload.name default payload.fullName default "") ++ "', '" ++ 
+    (payload.cust_email default payload.email default "") ++ "')"
+} as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </flow>
+    <!-- ANTI-PATTERN: Accepts XML when JSON is primary - inconsistent content negotiation -->
+    <flow name="post:\insert-raw:application\xml:rogue-s-api-config">
+        <!-- Parse XML and attempt to extract - structure may not match (customer/cust_id vs root element) -->
+        <ee:transform doc:name="Parse XML and build SQL (INSECURE)">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  success: true,
+  executedQuery: "INSERT INTO customers (cust_id, cust_name, cust_email) VALUES (" ++ 
+    (payload.customer.cust_id as String default "NULL") ++ ", '" ++ 
+    (payload.customer.cust_name default "") ++ "', '" ++ 
+    (payload.customer.cust_email default "") ++ "')"
 } as Object {encoding: "UTF-8", mediaType: "application/json"}]]></ee:set-payload>
             </ee:message>
         </ee:transform>
