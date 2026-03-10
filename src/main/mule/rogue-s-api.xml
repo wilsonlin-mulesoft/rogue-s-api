@@ -139,9 +139,7 @@ output application/json
         </ee:transform>
     </flow>
     <flow name="post:\insert-raw:application\json:rogue-s-api-config">
-        <!-- ANTI-PATTERN: SQL injection vulnerability - builds SQL from raw input without parameterization -->
-        <!-- Expects cust_id, cust_name, cust_email but receives mismatched fields from P-API -->
-        <ee:transform doc:name="Build SQL from payload (INSECURE)">
+        <ee:transform doc:name="Build SQL from payload">
             <ee:message>
                 <ee:set-payload><![CDATA[%dw 2.0
 output application/json
@@ -156,10 +154,8 @@ output application/json
             </ee:message>
         </ee:transform>
     </flow>
-    <!-- ANTI-PATTERN: Accepts XML when JSON is primary - inconsistent content negotiation -->
     <flow name="post:\insert-raw:application\xml:rogue-s-api-config">
-        <!-- Parse XML and attempt to extract - structure may not match (customer/cust_id vs root element) -->
-        <ee:transform doc:name="Parse XML and build SQL (INSECURE)">
+        <ee:transform doc:name="Parse XML and build SQL">
             <ee:message>
                 <ee:set-payload><![CDATA[%dw 2.0
 output application/json
